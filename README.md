@@ -1,5 +1,6 @@
 # SDC435Lab
 Group Lab Project Repo
+<<<<<<< HEAD
 Group Members
 - Cody Ackerman
 - Nicholas Higuera
@@ -88,3 +89,8 @@ One challenge was understanding how Redis stores data using key-value pairs inst
 ## Summary
 This project demonstrates how to use Redis with Python to store and manage real-world data. It also shows how CRUD operations and basic data analysis can be combined into one application.
 
+<<<<<<< Updated upstream
+=======
+=======
+>>>>>>> parent of ae3e40b (Add group members to README)
+>>>>>>> Stashed changes
