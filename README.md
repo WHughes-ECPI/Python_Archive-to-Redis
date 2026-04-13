@@ -12,22 +12,46 @@ This project is a Python application that reads JSON-formatted data from the Git
 
 The goal of this project is to demonstrate understanding of Redis, Python programming, and working with real-world data.
 
+# GitHub Archive Redis CRUD Application
+
+## Overview
+This Python application reads JSON-formatted data from a local GitHub Archive dataset folder, stores it in Redis, and allows the user to perform CRUD operations on the data.
+
+## Folder Structure
+GitHub
+└── SDC435Lab
+    ├── secureRedisApp.py
+    └── GitHubArchive-Dataset
+        ├── Commits.json
+        ├── Contents.json
+        ├── Files.json
+        ├── Languages.json
+        ├── Licenses.json
+        ├── Sample_Commits.json
+        ├── Sample_Contents.json
+        ├── Sample_Files.json
+        └── Sample_Repos.json
+
 ## Features
+- Import JSON data from the local dataset folder
+- Create records manually
+- Read stored records
+- Update stored records
+- Delete stored records
+- Delete all application data
+- Count records by category
+- Show top language entries
+- Plot category counts
 
-### CRUD Operations
-- Create new commit records
-- Read commit data by ID
-- Update commit messages
-- Delete commit records
-
-## Technologies Used
+## Requirements
 - Python 3
 - Redis
-- JSON
+- redis-py
+- matplotlib
 
-## Dependencies
-Install required library:
-pip install redis
+## Install Dependencies
+```bash
+pip install redis matplotlib
 
 ## Requirements
 - Python 3 installed
