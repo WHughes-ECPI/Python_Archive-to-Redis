@@ -31,3 +31,15 @@ def connect_db():
 # ---------------------------------
 # LOAD DATA FROM JSON FILE
 # ---------------------------------
+def load_data(collection):
+    print("\nLoading data from file...")
+
+    inserted = 0
+    skipped = 0
+
+    try:
+        with open(DATA_FILE, "r", encoding="utf-8") as file:
+            for line in file:
+                try:
+                    doc = json.loads(line.strip())
+    
