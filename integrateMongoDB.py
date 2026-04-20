@@ -23,7 +23,7 @@ DATA_FILE = "github_events.json"  # Path to your JSON data file
 # CONNECT TO MONGODB
 # ---------------------------------
 def connect_db():
-    client = MongoClient("mongodb://localhost:27017/")
+    client = pymongo.MongoClient("mongodb://localhost:27017/")
     db = client[DB_NAME]
     return db[COLLECTION_NAME]
 
