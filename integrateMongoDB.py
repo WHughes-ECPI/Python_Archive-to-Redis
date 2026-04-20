@@ -14,15 +14,15 @@ from collections import Counter
 # -----------------------------
 # CONFIG SECTION
 # -----------------------------
-DB_NAME = "GitHubArchiveDB"
-COLLECTION_NAME = "Commits"   # change if your collection has a different name
+DB_NAME = "GitHubArchive_Dataset"
+COLLECTION_NAME = "events"   # change if your collection has a different name
 
 
 # -----------------------------
 # CONNECT TO MONGODB
 # -----------------------------
 def connect_db():
-    client = MongoClient("mongodb://localhost:27017/")
+    client = pymongo.MongoClient("mongodb://localhost:27017/")
     db = client[DB_NAME]
     return db[COLLECTION_NAME]
 
