@@ -11,241 +11,284 @@ import pymongo
 from collections import Counter
 
 
-# ---------------------------------
+# -----------------------------
 # CONFIG SECTION
-# ---------------------------------
+# -----------------------------
 DB_NAME = "GitHubArchiveDB"
-COLLECTION_NAME = "events"
-DATA_FILE = "github_events.json"  # Path to your JSON data file
+COLLECTION_NAME = "Commits"   # change if your collection has a different name
 
 
-# ---------------------------------
+# -----------------------------
 # CONNECT TO MONGODB
-# ---------------------------------
+# -----------------------------
 def connect_db():
-    client = pymongo.MongoClient("mongodb://localhost:27017/")
+    client = MongoClient("mongodb://localhost:27017/")
     db = client[DB_NAME]
     return db[COLLECTION_NAME]
 
 
-# ---------------------------------
-# LOAD DATA FROM JSON FILE
-# ---------------------------------
-def load_data(collection):
-    print("\nLoading data from file...")
-
-    inserted = 0
-    skipped = 0
-
-    try:
-        with open(DATA_FILE, "r", encoding="utf-8") as file:
-            for line in file:
-                try:
-                    doc = json.loads(line.strip())
-
-                    event_id = doc.get("id")
-                    if not event_id:
-                        skipped += 1
-                        continue
-
-                    if collection.find_one({"id": event_id}):
-                        skipped += 1
-                        continue
-
-                    collection.insert_one(doc)
-                    inserted += 1
-
-                except:
-                    skipped += 1
-
-        print(f"Inserted: {inserted}")
-        print(f"Skipped: {skipped}\n")
-
-    except FileNotFoundError:
-        print("ERROR: Data file not found.\n")
-
-
 # -----------------------------
-# CREATE
+# CREATE DOCUMENT
 # -----------------------------
 def create_doc(collection):
     print("\nCreate Document")
 
-    doc = {
-        "id": input("Event ID: "),
-        "type": input("Type: "),
-        "repo": {"name": input("Repo Name: ")},
-        "actor": {"login": input("Actor Login: ")},
-        "created_at": input("Created At: "),
-        "payload": {}
-    }
+    commit_id = input("Enter commit hash: ")
+    repo_name = input("Enter repository name: ")
+    subject = input("Enter subject: ")
+    message = input("Enter message: ")
+    author_name = input("Enter author name: ")
+    committer_name = input("Enter committer name: ")
 
-    if collection.find_one({"id": doc["id"]}):
+    if collection.find_one({"commit": commit_id}):
         print("Document already exists.\n")
         return
 
+    doc = {
+        "commit": commit_id,
+        "repo_name": repo_name,
+        "subject": subject,
+        "message": message,
+        "author": {
+            "name": author_name
+        },
+        "committer": {
+            "name": committer_name
+        },
+        "difference": [],
+        "parent": [],
+        "tree": ""
+    }
+
     collection.insert_one(doc)
-    print("Document created.\n")
+    print("Document created successfully.\n")
 
 
 # -----------------------------
-# READ ONE
+# READ ONE DOCUMENT
 # -----------------------------
 def read_one(collection):
-    event_id = input("\nEnter event ID: ")
+    print("\nRead One Document")
+    commit_id = input("Enter commit hash to search: ")
 
-    doc = collection.find_one({"id": event_id}, {"_id": 0})
+    doc = collection.find_one({"commit": commit_id}, {"_id": 0})
 
     if doc:
         print(json.dumps(doc, indent=4))
     else:
-        print("Not found.")
+        print("Document not found.")
     print()
 
 
 # -----------------------------
-# READ MANY
+# READ MULTIPLE DOCUMENTS
 # -----------------------------
 def read_many(collection):
-    print("\n1. By Type")
-    print("2. By Actor")
-    print("3. By Repo Keyword")
+    print("\nRead Multiple Documents")
+    print("1. Search by repository name")
+    print("2. Search by subject word")
+    print("3. Search by message word")
+    print("4. Search by commit hash")
 
-    choice = input("Choice: ")
+    choice = input("Enter choice: ")
 
     if choice == "1":
-        value = input("Type: ")
-        query = {"type": value}
+        repo = input("Enter repository name keyword: ")
+        query = {"repo_name": {"$regex": repo, "$options": "i"}}
 
     elif choice == "2":
-        value = input("Actor: ")
-        query = {"actor.login": value}
+        subject = input("Enter word in subject: ")
+        query = {"subject": {"$regex": subject, "$options": "i"}}
 
     elif choice == "3":
-        value = input("Keyword: ")
-        query = {"repo.name": {"$regex": value, "$options": "i"}}
+        msg = input("Enter word in message: ")
+        query = {"message": {"$regex": msg, "$options": "i"}}
+
+    elif choice == "4":
+        commit_id = input("Enter commit hash keyword: ")
+        query = {"commit": {"$regex": commit_id, "$options": "i"}}
 
     else:
-        print("Invalid.\n")
+        print("Invalid choice.\n")
         return
 
     results = collection.find(query, {"_id": 0}).limit(5)
 
+    found = False
     for doc in results:
         print(json.dumps(doc, indent=4))
-        print("-" * 40)
+        print("-" * 60)
+        found = True
+
+    if not found:
+        print("No matching documents found.")
 
     print()
 
 
 # -----------------------------
-# UPDATE
+# UPDATE DOCUMENT
 # -----------------------------
 def update_doc(collection):
-    event_id = input("\nEnter event ID: ")
+    print("\nUpdate Document")
+    commit_id = input("Enter commit hash to update: ")
 
-    if not collection.find_one({"id": event_id}):
-        print("Not found.\n")
+    if not collection.find_one({"commit": commit_id}):
+        print("Document not found.\n")
         return
 
-    new_type = input("New Type: ")
+    print("1. Update subject")
+    print("2. Update message")
+    print("3. Update repository name")
 
-    result = collection.update_one(
-        {"id": event_id},
-        {"$set": {"type": new_type}}
-    )
+    choice = input("Enter choice: ")
 
-    print(f"Updated: {result.modified_count}\n")
+    if choice == "1":
+        new_value = input("Enter new subject: ")
+        result = collection.update_one(
+            {"commit": commit_id},
+            {"$set": {"subject": new_value}}
+        )
+
+    elif choice == "2":
+        new_value = input("Enter new message: ")
+        result = collection.update_one(
+            {"commit": commit_id},
+            {"$set": {"message": new_value}}
+        )
+
+    elif choice == "3":
+        new_value = input("Enter new repository name: ")
+        result = collection.update_one(
+            {"commit": commit_id},
+            {"$set": {"repo_name": new_value}}
+        )
+
+    else:
+        print("Invalid choice.\n")
+        return
+
+    print(f"Matched documents: {result.matched_count}")
+    print(f"Modified documents: {result.modified_count}\n")
 
 
 # -----------------------------
-# DELETE ONE
+# DELETE ONE DOCUMENT
 # -----------------------------
 def delete_one(collection):
-    event_id = input("\nEnter event ID to delete: ")
+    print("\nDelete One Document")
+    commit_id = input("Enter commit hash to delete: ")
 
     before = collection.count_documents({})
-    result = collection.delete_one({"id": event_id})
+    result = collection.delete_one({"commit": commit_id})
     after = collection.count_documents({})
 
-    print(f"Before: {before}")
-    print(f"Deleted: {result.deleted_count}")
-    print(f"After: {after}\n")
+    print(f"Before count: {before}")
+    print(f"Deleted count: {result.deleted_count}")
+    print(f"After count: {after}\n")
 
 
 # -----------------------------
-# FEATURE 1: LONGEST / SHORTEST REPO
+# FEATURE 1: LONGEST AND SHORTEST REPO NAMES
 # -----------------------------
-def repo_lengths(collection):
-    print("\nRepo Name Lengths")
+def repo_name_lengths(collection):
+    print("\nLongest and Shortest Repository Names")
 
-    docs = list(collection.find({"repo.name": {"$exists": True}}, {"repo.name": 1}))
+    docs = collection.find(
+        {"repo_name": {"$exists": True}},
+        {"repo_name": 1, "_id": 0}
+    )
 
-    if not docs:
-        print("No data.\n")
+    names = []
+    for doc in docs:
+        name = doc.get("repo_name")
+        if name:
+            names.append(name)
+
+    if not names:
+        print("No repository names found.\n")
         return
-
-    names = [d["repo"]["name"] for d in docs if "repo" in d]
 
     shortest = min(names, key=len)
     longest = max(names, key=len)
 
-    print("Shortest:", shortest)
-    print("Longest:", longest)
+    print("Shortest repository name:", shortest)
+    print("Longest repository name:", longest)
     print()
 
 
 # -----------------------------
-# FEATURE 2: EVENT DISTRIBUTION
+# FEATURE 2: TOP REPOSITORIES BY COMMIT COUNT
 # -----------------------------
-def event_distribution(collection):
-    print("\nEvent Distribution")
+def top_repositories(collection):
+    print("\nTop Repositories by Commit Count")
 
     pipeline = [
-        {"$group": {"_id": "$type", "count": {"$sum": 1}}},
+        {"$match": {"repo_name": {"$exists": True}}},
+        {"$group": {"_id": "$repo_name", "count": {"$sum": 1}}},
         {"$sort": {"count": -1}},
-        {"$limit": 5}
+        {"$limit": 10}
     ]
 
-    for item in collection.aggregate(pipeline):
-        print(item["_id"], ":", item["count"])
+    results = list(collection.aggregate(pipeline))
 
+    if not results:
+        print("No repository data found.\n")
+        return
+
+    for item in results:
+        print(f"{item['_id']}: {item['count']}")
     print()
 
 
 # -----------------------------
-# FEATURE 3: COMMON WORDS
+# FEATURE 3: MOST COMMON WORDS IN SUBJECTS
 # -----------------------------
-def common_words(collection):
-    print("\nCommon Words in Commit Messages")
+def common_subject_words(collection):
+    print("\nMost Common Words in Commit Subjects")
+
+    docs = collection.find(
+        {"subject": {"$exists": True}},
+        {"subject": 1, "_id": 0}
+    )
+
+    ignore_words = {
+        "the", "and", "for", "with", "from", "this", "that",
+        "into", "have", "has", "had", "was", "were", "fix",
+        "add", "remove", "make", "use", "update"
+    }
 
     words = []
 
-    cursor = collection.find(
-        {"payload.commits.message": {"$exists": True}},
-        {"payload.commits.message": 1}
-    )
+    for doc in docs:
+        subject = doc.get("subject", "").lower()
 
-    for doc in cursor:
-        commits = doc.get("payload", {}).get("commits", [])
-        for commit in commits:
-            msg = commit.get("message", "").lower()
-            parts = msg.split()
+        for char in [".", ",", ":", ";", "!", "?", "(", ")", "[", "]", "{", "}", "/", "\\", "\"", "'"]:
+            subject = subject.replace(char, "")
 
-            for word in parts:
-                if len(word) > 3:
-                    words.append(word)
+        parts = subject.split()
+
+        for word in parts:
+            if len(word) > 3 and word not in ignore_words:
+                words.append(word)
 
     if not words:
-        print("No data.\n")
+        print("No subject data found.\n")
         return
 
-    counts = Counter(words).most_common(5)
+    counts = Counter(words).most_common(10)
 
     for word, count in counts:
-        print(word, ":", count)
-
+        print(f"{word}: {count}")
     print()
+
+
+# -----------------------------
+# SHOW TOTAL DOCUMENT COUNT
+# -----------------------------
+def show_count(collection):
+    total = collection.count_documents({})
+    print(f"\nTotal documents in collection: {total}\n")
 
 
 # -----------------------------
@@ -253,41 +296,44 @@ def common_words(collection):
 # -----------------------------
 def menu(collection):
     while True:
-        print("1. Load Data")
-        print("2. Create")
-        print("3. Read One")
-        print("4. Read Many")
-        print("5. Update")
-        print("6. Delete One")
-        print("7. Repo Lengths")
-        print("8. Event Distribution")
-        print("9. Common Words")
+        print("MongoDB GitHub Commit Menu")
+        print("1. Create document")
+        print("2. Read one document")
+        print("3. Read multiple documents")
+        print("4. Update document")
+        print("5. Delete one document")
+        print("6. Show longest and shortest repository names")
+        print("7. Show top repositories by commit count")
+        print("8. Show most common words in subjects")
+        print("9. Show total document count")
         print("10. Exit")
 
-        choice = input("Choice: ")
+        choice = input("Enter choice: ")
+        print()
 
         if choice == "1":
-            load_data(collection)
-        elif choice == "2":
             create_doc(collection)
-        elif choice == "3":
+        elif choice == "2":
             read_one(collection)
-        elif choice == "4":
+        elif choice == "3":
             read_many(collection)
-        elif choice == "5":
+        elif choice == "4":
             update_doc(collection)
-        elif choice == "6":
+        elif choice == "5":
             delete_one(collection)
+        elif choice == "6":
+            repo_name_lengths(collection)
         elif choice == "7":
-            repo_lengths(collection)
+            top_repositories(collection)
         elif choice == "8":
-            event_distribution(collection)
+            common_subject_words(collection)
         elif choice == "9":
-            common_words(collection)
+            show_count(collection)
         elif choice == "10":
+            print("Exiting program.")
             break
         else:
-            print("Invalid.\n")
+            print("Invalid choice.\n")
 
 
 # -----------------------------
