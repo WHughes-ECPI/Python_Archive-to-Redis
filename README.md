@@ -95,7 +95,7 @@ This project demonstrates how to use Redis with Python to store and manage real-
 >>>>>>> parent of ae3e40b (Add group members to README)
 >>>>>>> Stashed changes
 
-
+```
 WEEK #2
  - MongoDB GitHub Commit CRUD Application
 Overview
@@ -105,4 +105,5 @@ This project is a Python application that integrates with MongoDB to perform CRU
 The application allows users to interact with the database through a menu-driven interface and includes analysis features to demonstrate understanding of MongoDB queries and Python data processing.
 
 Using the Commits.json from the GitHubArchive_Dataset imported to a MongoDB called GitHubArchive_Dataset in a collection called events.
+
 
