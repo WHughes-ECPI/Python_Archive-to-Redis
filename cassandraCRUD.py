@@ -22,7 +22,7 @@ from cassandra.cluster import Cluster
 # ------------------------------------------------------------
 def connect_to_cassandra():
     try:
-        cluster = Cluster(["127.0.0.1"])
+        cluster = Cluster()
         session = cluster.connect()
         print("Connected to local Cassandra database.")
         return cluster, session
