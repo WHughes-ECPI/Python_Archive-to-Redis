@@ -107,3 +107,17 @@ The application allows users to interact with the database through a menu-driven
 Using the Commits.json from the GitHubArchive_Dataset imported to a MongoDB called GitHubArchive_Dataset in a collection called events.
 
 
+WEEK #3
+ - Cassandra CRUD GitHubArchive Application
+Overview:
+This project is a Python application that connectos to a locally hosted Apache Cassandra database. The application imports repository watch-count data from the `Sample-Repo` JSON file located inside the local `GitHubArchive-Dataset` folder.
+
+The program allows users to perform basic CRUD operations on repository data, including creating, reading, updating, and deleting repository records. It also includes analysis features that demonstrate how Cassandra can store and retrieve repository watch-count information.
+
+The program is named cassandraCRUD.py.
+
+The GitHubArchive-Dataset must be located in the same folder as the program.
+
+The program will import the Sample-Repo.json file into the Cassandra database.
+
+This data is formatted as repo-name and watch counts. 
