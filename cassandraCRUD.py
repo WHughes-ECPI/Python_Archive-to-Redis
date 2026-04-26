@@ -31,8 +31,9 @@ def connect_to_cassandra():
         return None, None
 
 
+
 # ------------------------------------------------------------
-# Create the keyspace and tables
+# Create keyspace and tables
 # ------------------------------------------------------------
 def setup_database(session):
     session.execute("""
@@ -45,33 +46,21 @@ def setup_database(session):
 
     session.set_keyspace("githubarchive")
 
+    # Main table for repository data
     session.execute("""
-        CREATE TABLE IF NOT EXISTS commits (
-            commit_id UUID PRIMARY KEY,
-            repo_name TEXT,
-            actor_login TEXT,
-            commit_message TEXT,
-            event_type TEXT,
-            created_at TEXT
-        );
-    """)
-
-    session.execute("""
-        CREATE TABLE IF NOT EXISTS commits_by_repo (
-            repo_name TEXT,
-            commit_id UUID,
-            actor_login TEXT,
-            commit_message TEXT,
-            event_type TEXT,
-            created_at TEXT,
-            PRIMARY KEY (repo_name, commit_id)
-        );
-    """)
-
-    session.execute("""
-        CREATE TABLE IF NOT EXISTS repo_commit_counts (
+        CREATE TABLE IF NOT EXISTS repositories (
             repo_name TEXT PRIMARY KEY,
-            commit_count INT
+            watch_count INT
+        );
+    """)
+
+    # Table used for grouping repositories by owner/organization
+    session.execute("""
+        CREATE TABLE IF NOT EXISTS repositories_by_owner (
+            owner_name TEXT,
+            repo_name TEXT,
+            watch_count INT,
+            PRIMARY KEY (owner_name, repo_name)
         );
     """)
 
@@ -79,66 +68,48 @@ def setup_database(session):
 
 
 # ------------------------------------------------------------
-# Read one JSON object and insert commit data into Cassandra
+# Insert one repository record into Cassandra
 # ------------------------------------------------------------
-def insert_github_record(session, data, repo_counter):
-    repo_name = data.get("repo", {}).get("name", "Unknown Repository")
-    actor_login = data.get("actor", {}).get("login", "Unknown User")
-    event_type = data.get("type", "Unknown Event")
-    created_at = data.get("created_at", "Unknown Date")
+def insert_repository_record(session, data):
+    repo_name = data.get("repo_name", "").strip()
+    watch_count = data.get("watch_count", "0")
 
-    commits = data.get("payload", {}).get("commits", [])
+    if repo_name == "":
+        return False
 
-    # Some GitHub Archive records may not contain commits.
-    if not commits:
-        return 0
+    try:
+        watch_count = int(watch_count)
+    except ValueError:
+        watch_count = 0
 
-    records_added = 0
+    if "/" in repo_name:
+        owner_name = repo_name.split("/")[0]
+    else:
+        owner_name = "Unknown"
 
-    for commit in commits:
-        commit_id = uuid.uuid4()
-        commit_message = commit.get("message", "No commit message")
+    session.execute("""
+        INSERT INTO repositories
+        (repo_name, watch_count)
+        VALUES (%s, %s)
+    """, (repo_name, watch_count))
 
-        session.execute("""
-            INSERT INTO commits
-            (commit_id, repo_name, actor_login, commit_message, event_type, created_at)
-            VALUES (%s, %s, %s, %s, %s, %s)
-        """, (
-            commit_id,
-            repo_name,
-            actor_login,
-            commit_message,
-            event_type,
-            created_at
-        ))
+    session.execute("""
+        INSERT INTO repositories_by_owner
+        (owner_name, repo_name, watch_count)
+        VALUES (%s, %s, %s)
+    """, (owner_name, repo_name, watch_count))
 
-        session.execute("""
-            INSERT INTO commits_by_repo
-            (repo_name, commit_id, actor_login, commit_message, event_type, created_at)
-            VALUES (%s, %s, %s, %s, %s, %s)
-        """, (
-            repo_name,
-            commit_id,
-            actor_login,
-            commit_message,
-            event_type,
-            created_at
-        ))
-
-        repo_counter[repo_name] += 1
-        records_added += 1
-
-    return records_added
+    return True
 
 
 # ------------------------------------------------------------
-# Import all JSON files from a local folder
+# Import JSON files from the local GitHubArchive folder
 # ------------------------------------------------------------
 def import_json_folder(session):
-    folder_path = input("Enter the local GitHub Archive folder name: ") # Call for user input to determine the name of the Archive folder
+    folder_path = input("Enter the local GitHubArchive folder path: ")
 
     if not os.path.isdir(folder_path):
-        print("Folder was not found. Please check the folder location and name. Must be in same folder as program.")
+        print("Folder was not found. Please check the folder path.")
         return
 
     json_files = []
@@ -148,10 +119,9 @@ def import_json_folder(session):
             json_files.append(file_name)
 
     if not json_files:
-        print("No JSON files were found in that folder.")
+        print("No JSON files were found in the GitHubArchive folder.")
         return
 
-    repo_counter = Counter()
     total_records_added = 0
 
     for file_name in json_files:
@@ -163,22 +133,24 @@ def import_json_folder(session):
             with open(file_path, "r", encoding="utf-8") as file:
                 content = file.read().strip()
 
-                # Handles a file formatted as a JSON array.
+                # Handles JSON array files:
+                # [
+                #   {"repo_name": "facebook/react", "watch_count": "10458"}
+                # ]
                 if content.startswith("["):
                     try:
                         data_list = json.loads(content)
 
                         for data in data_list:
-                            total_records_added += insert_github_record(
-                                session,
-                                data,
-                                repo_counter
-                            )
+                            if insert_repository_record(session, data):
+                                total_records_added += 1
 
                     except json.JSONDecodeError:
                         print(f"Could not read JSON array in {file_name}.")
 
-                # Handles line-by-line JSON records.
+                # Handles line-by-line JSON files:
+                # {"repo_name":"facebook/react","watch_count":"10458"}
+                # {"repo_name":"vuejs/vue","watch_count":"8822"}
                 else:
                     file.seek(0)
 
@@ -188,11 +160,9 @@ def import_json_folder(session):
                         if line:
                             try:
                                 data = json.loads(line)
-                                total_records_added += insert_github_record(
-                                    session,
-                                    data,
-                                    repo_counter
-                                )
+
+                                if insert_repository_record(session, data):
+                                    total_records_added += 1
 
                             except json.JSONDecodeError:
                                 print(f"Skipping invalid JSON line in {file_name}.")
@@ -200,310 +170,280 @@ def import_json_folder(session):
         except Exception as error:
             print(f"Error reading {file_name}:", error)
 
-    # Update commit count totals for each repository.
-    for repo_name, count in repo_counter.items():
-        existing = session.execute("""
-            SELECT commit_count FROM repo_commit_counts
-            WHERE repo_name = %s
-        """, (repo_name,)).one()
-
-        if existing:
-            new_count = existing.commit_count + count
-        else:
-            new_count = count
-
-        session.execute("""
-            INSERT INTO repo_commit_counts
-            (repo_name, commit_count)
-            VALUES (%s, %s)
-        """, (repo_name, new_count))
-
     print("\nImport complete.")
     print(f"JSON files processed: {len(json_files)}")
-    print(f"Commit records added: {total_records_added}")
+    print(f"Repository records added: {total_records_added}")
 
 
 # ------------------------------------------------------------
-# CREATE: Add a new commit manually
+# CREATE: Add a new repository manually
 # ------------------------------------------------------------
-def create_commit(session):
-    commit_id = uuid.uuid4()
+def create_repository(session):
+    repo_name = input("Enter repository name, such as facebook/react: ")
+    watch_count_input = input("Enter watch count: ")
 
-    repo_name = input("Enter repository name: ")
-    actor_login = input("Enter GitHub username: ")
-    commit_message = input("Enter commit message: ")
-    event_type = input("Enter event type, such as PushEvent: ")
-    created_at = input("Enter created date/time: ")
+    try:
+        watch_count = int(watch_count_input)
+    except ValueError:
+        print("Watch count must be a number.")
+        return
 
-    session.execute("""
-        INSERT INTO commits
-        (commit_id, repo_name, actor_login, commit_message, event_type, created_at)
-        VALUES (%s, %s, %s, %s, %s, %s)
-    """, (
-        commit_id,
-        repo_name,
-        actor_login,
-        commit_message,
-        event_type,
-        created_at
-    ))
+    if "/" in repo_name:
+        owner_name = repo_name.split("/")[0]
+    else:
+        owner_name = "Unknown"
 
     session.execute("""
-        INSERT INTO commits_by_repo
-        (repo_name, commit_id, actor_login, commit_message, event_type, created_at)
-        VALUES (%s, %s, %s, %s, %s, %s)
-    """, (
-        repo_name,
-        commit_id,
-        actor_login,
-        commit_message,
-        event_type,
-        created_at
-    ))
+        INSERT INTO repositories
+        (repo_name, watch_count)
+        VALUES (%s, %s)
+    """, (repo_name, watch_count))
 
-    existing = session.execute("""
-        SELECT commit_count FROM repo_commit_counts
+    session.execute("""
+        INSERT INTO repositories_by_owner
+        (owner_name, repo_name, watch_count)
+        VALUES (%s, %s, %s)
+    """, (owner_name, repo_name, watch_count))
+
+    print("Repository record created successfully.")
+
+
+# ------------------------------------------------------------
+# READ: Search for a repository by name
+# ------------------------------------------------------------
+def read_repository(session):
+    repo_name = input("Enter repository name to search: ")
+
+    row = session.execute("""
+        SELECT repo_name, watch_count
+        FROM repositories
         WHERE repo_name = %s
     """, (repo_name,)).one()
 
-    if existing:
-        new_count = existing.commit_count + 1
+    if row:
+        print("\nRepository Found")
+        print("----------------")
+        print("Repository Name:", row.repo_name)
+        print("Watch Count:", row.watch_count)
     else:
-        new_count = 1
-
-    session.execute("""
-        INSERT INTO repo_commit_counts
-        (repo_name, commit_count)
-        VALUES (%s, %s)
-    """, (repo_name, new_count))
-
-    print("Commit created successfully.")
-    print("Commit ID:", commit_id)
+        print("Repository was not found.")
 
 
 # ------------------------------------------------------------
-# READ: Display commits by repository name
+# READ: Display repositories by owner/organization
 # ------------------------------------------------------------
-def read_commits_by_repo(session):
-    repo_name = input("Enter repository name to search: ")
+def read_repositories_by_owner(session):
+    owner_name = input("Enter owner or organization name, such as facebook: ")
 
     rows = session.execute("""
-        SELECT commit_id, actor_login, commit_message, event_type, created_at
-        FROM commits_by_repo
-        WHERE repo_name = %s
-    """, (repo_name,))
+        SELECT repo_name, watch_count
+        FROM repositories_by_owner
+        WHERE owner_name = %s
+    """, (owner_name,))
 
     found = False
 
+    print(f"\nRepositories Owned by {owner_name}")
+    print("--------------------------------")
+
     for row in rows:
         found = True
-        print("\nCommit ID:", row.commit_id)
-        print("Repository:", repo_name)
-        print("User:", row.actor_login)
-        print("Message:", row.commit_message)
-        print("Event Type:", row.event_type)
-        print("Created At:", row.created_at)
+        print(f"{row.repo_name}: {row.watch_count} watchers")
 
     if not found:
-        print("No commits found for that repository.")
+        print("No repositories found for that owner.")
 
 
 # ------------------------------------------------------------
-# UPDATE: Update a commit message by commit ID
+# UPDATE: Update a repository watch count
 # ------------------------------------------------------------
-def update_commit_message(session):
-    commit_id_input = input("Enter commit ID to update: ")
-
-    try:
-        commit_id = uuid.UUID(commit_id_input)
-    except ValueError:
-        print("Invalid commit ID format.")
-        return
+def update_watch_count(session):
+    repo_name = input("Enter repository name to update: ")
 
     row = session.execute("""
-        SELECT repo_name FROM commits
-        WHERE commit_id = %s
-    """, (commit_id,)).one()
-
-    if not row:
-        print("Commit ID was not found.")
-        return
-
-    new_message = input("Enter the new commit message: ")
-
-    session.execute("""
-        UPDATE commits
-        SET commit_message = %s
-        WHERE commit_id = %s
-    """, (new_message, commit_id))
-
-    session.execute("""
-        UPDATE commits_by_repo
-        SET commit_message = %s
-        WHERE repo_name = %s AND commit_id = %s
-    """, (new_message, row.repo_name, commit_id))
-
-    print("Commit message updated successfully.")
-
-
-# ------------------------------------------------------------
-# DELETE: Delete a commit by commit ID
-# ------------------------------------------------------------
-def delete_commit(session):
-    commit_id_input = input("Enter commit ID to delete: ")
-
-    try:
-        commit_id = uuid.UUID(commit_id_input)
-    except ValueError:
-        print("Invalid commit ID format.")
-        return
-
-    row = session.execute("""
-        SELECT repo_name FROM commits
-        WHERE commit_id = %s
-    """, (commit_id,)).one()
-
-    if not row:
-        print("Commit ID was not found.")
-        return
-
-    repo_name = row.repo_name
-
-    session.execute("""
-        DELETE FROM commits
-        WHERE commit_id = %s
-    """, (commit_id,))
-
-    session.execute("""
-        DELETE FROM commits_by_repo
-        WHERE repo_name = %s AND commit_id = %s
-    """, (repo_name, commit_id))
-
-    count_row = session.execute("""
-        SELECT commit_count FROM repo_commit_counts
+        SELECT repo_name, watch_count
+        FROM repositories
         WHERE repo_name = %s
     """, (repo_name,)).one()
 
-    if count_row and count_row.commit_count > 0:
-        updated_count = count_row.commit_count - 1
+    if not row:
+        print("Repository was not found.")
+        return
 
-        session.execute("""
-            INSERT INTO repo_commit_counts
-            (repo_name, commit_count)
-            VALUES (%s, %s)
-        """, (repo_name, updated_count))
+    watch_count_input = input("Enter the new watch count: ")
 
-    print("Commit deleted successfully.")
+    try:
+        new_watch_count = int(watch_count_input)
+    except ValueError:
+        print("Watch count must be a number.")
+        return
+
+    if "/" in repo_name:
+        owner_name = repo_name.split("/")[0]
+    else:
+        owner_name = "Unknown"
+
+    session.execute("""
+        UPDATE repositories
+        SET watch_count = %s
+        WHERE repo_name = %s
+    """, (new_watch_count, repo_name))
+
+    session.execute("""
+        UPDATE repositories_by_owner
+        SET watch_count = %s
+        WHERE owner_name = %s AND repo_name = %s
+    """, (new_watch_count, owner_name, repo_name))
+
+    print("Watch count updated successfully.")
+
+
+# ------------------------------------------------------------
+# DELETE: Delete a repository record
+# ------------------------------------------------------------
+def delete_repository(session):
+    repo_name = input("Enter repository name to delete: ")
+
+    row = session.execute("""
+        SELECT repo_name
+        FROM repositories
+        WHERE repo_name = %s
+    """, (repo_name,)).one()
+
+    if not row:
+        print("Repository was not found.")
+        return
+
+    if "/" in repo_name:
+        owner_name = repo_name.split("/")[0]
+    else:
+        owner_name = "Unknown"
+
+    session.execute("""
+        DELETE FROM repositories
+        WHERE repo_name = %s
+    """, (repo_name,))
+
+    session.execute("""
+        DELETE FROM repositories_by_owner
+        WHERE owner_name = %s AND repo_name = %s
+    """, (owner_name, repo_name))
+
+    print("Repository record deleted successfully.")
 
 
 # ------------------------------------------------------------
 # FEATURE 1:
-# Display trending repositories based on commit count
+# Display top repositories by watch count
 # ------------------------------------------------------------
-def show_trending_repositories(session):
+def show_top_repositories(session):
     rows = session.execute("""
-        SELECT repo_name, commit_count
-        FROM repo_commit_counts
+        SELECT repo_name, watch_count
+        FROM repositories
     """)
 
     repo_list = []
 
     for row in rows:
-        repo_list.append((row.repo_name, row.commit_count))
+        repo_list.append((row.repo_name, row.watch_count))
 
     repo_list.sort(key=lambda item: item[1], reverse=True)
 
-    print("\nTop Trending Repositories by Commit Count")
-    print("-----------------------------------------")
+    print("\nTop 10 Repositories by Watch Count")
+    print("----------------------------------")
 
     if not repo_list:
         print("No repository data found.")
         return
 
-    for repo_name, commit_count in repo_list[:10]:
-        print(f"{repo_name}: {commit_count} commits")
+    for repo_name, watch_count in repo_list[:10]:
+        print(f"{repo_name}: {watch_count} watchers")
 
 
 # ------------------------------------------------------------
 # FEATURE 2:
-# Display event type distribution
+# Display repositories above a user-entered watch count
 # ------------------------------------------------------------
-def show_event_type_distribution(session):
-    rows = session.execute("""
-        SELECT event_type FROM commits
-    """)
+def show_repositories_above_watch_count(session):
+    watch_count_input = input("Show repositories with watch count greater than or equal to: ")
 
-    event_counter = Counter()
-
-    # loop to run through listed events and count each instance of variance
-    for row in rows:
-        event_counter[row.event_type] += 1
-
-    print("\nEvent Type Distribution")
-    print("-----------------------")
-
-    if not event_counter:
-        print("No event data found.")
+    try:
+        minimum_watch_count = int(watch_count_input)
+    except ValueError:
+        print("Watch count must be a number.")
         return
 
-    for event_type, count in event_counter.items():
-        print(f"{event_type}: {count}")
+    rows = session.execute("""
+        SELECT repo_name, watch_count
+        FROM repositories
+    """)
+
+    results = []
+
+    for row in rows:
+        if row.watch_count >= minimum_watch_count:
+            results.append((row.repo_name, row.watch_count))
+
+    results.sort(key=lambda item: item[1], reverse=True)
+
+    print(f"\nRepositories with at Least {minimum_watch_count} Watchers")
+    print("------------------------------------------------")
+
+    if not results:
+        print("No repositories matched that watch count.")
+        return
+
+    for repo_name, watch_count in results:
+        print(f"{repo_name}: {watch_count} watchers")
 
 
 # ------------------------------------------------------------
 # FEATURE 3:
-# Display most common words in commit messages
+# Display owner/organization distribution
 # ------------------------------------------------------------
-def show_common_commit_words(session):
+def show_owner_distribution(session):
     rows = session.execute("""
-        SELECT commit_message FROM commits
+        SELECT repo_name
+        FROM repositories
     """)
 
-    word_counter = Counter()
+    owner_counter = Counter()
 
-    # Array of words to skip over in the search process due to their high frequency of use in the English language
-    ignored_words = {
-        "the", "and", "for", "with", "from", "this",
-        "that", "you", "are", "was", "have", "has",
-        "fix", "add", "update", "added", "updated"
-    }
-
-    # Stacking for loops to run through message, separate each word, strip clean of non-letter characters, and store in array with counter increment for display
     for row in rows:
-        words = row.commit_message.lower().split()
+        if "/" in row.repo_name:
+            owner_name = row.repo_name.split("/")[0]
+        else:
+            owner_name = "Unknown"
 
-        for word in words:
-            cleaned_word = word.strip(".,!?;:()[]{}\"'") # Stripping the pulled word from the commit message to remove punctuation and non-letter characters
+        owner_counter[owner_name] += 1
 
-            if len(cleaned_word) > 2 and cleaned_word not in ignored_words:
-                word_counter[cleaned_word] += 1
+    print("\nOwner / Organization Repository Distribution")
+    print("--------------------------------------------")
 
-    print("\nMost Common Words in Commit Messages")
-    print("------------------------------------")
-
-    if not word_counter:
-        print("No commit message data found.")
+    if not owner_counter:
+        print("No repository data found.")
         return
 
-    for word, count in word_counter.most_common(10):
-        print(f"{word}: {count}")
+    for owner_name, count in owner_counter.most_common(10):
+        print(f"{owner_name}: {count} repositories")
 
 
 # ------------------------------------------------------------
-# Display the menu
+# Display menu
 # ------------------------------------------------------------
 def display_menu():
     print("\nLocal Cassandra GitHub Archive CRUD Application")
     print("-----------------------------------------------")
-    print("1. Import GitHub Archive JSON Files from Local Folder")
-    print("2. Create a New Commit Record")
-    print("3. Read Commits by Repository")
-    print("4. Update a Commit Message")
-    print("5. Delete a Commit Record")
-    print("6. Feature: Show Trending Repositories")
-    print("7. Feature: Show Event Type Distribution")
-    print("8. Feature: Show Common Commit Message Words")
-    print("9. Exit")
+    print("1. Import Repository JSON Files from GitHubArchive Folder")
+    print("2. Create a New Repository Record")
+    print("3. Read Repository by Name")
+    print("4. Read Repositories by Owner")
+    print("5. Update Repository Watch Count")
+    print("6. Delete Repository Record")
+    print("7. Feature: Show Top Repositories by Watch Count")
+    print("8. Feature: Show Repositories Above a Watch Count")
+    print("9. Feature: Show Owner Distribution")
+    print("10. Exit")
 
 
 # ------------------------------------------------------------
@@ -512,37 +452,39 @@ def display_menu():
 def main():
     cluster, session = connect_to_cassandra()
 
-    if session is None:  # Error catch to prevent program lockup
+    if session is None:
         print("Program stopped because Cassandra connection failed.")
         return
 
-    setup_database(session) # Command call for the setup function to establish the local connection to the Cassandra database instance
+    setup_database(session)
 
     while True:
         display_menu()
         choice = input("Enter your choice: ")
 
         if choice == "1":
-            import_json_folder(session)  # Command call to the import function to import the JSON data from the GitHub Archive folder to the Cassandra database
+            import_json_folder(session)
         elif choice == "2":
-            create_commit(session)
+            create_repository(session)
         elif choice == "3":
-            read_commits_by_repo(session)
+            read_repository(session)
         elif choice == "4":
-            update_commit_message(session)
+            read_repositories_by_owner(session)
         elif choice == "5":
-            delete_commit(session)
+            update_watch_count(session)
         elif choice == "6":
-            show_trending_repositories(session)
+            delete_repository(session)
         elif choice == "7":
-            show_event_type_distribution(session)
+            show_top_repositories(session)
         elif choice == "8":
-            show_common_commit_words(session)
+            show_repositories_above_watch_count(session)
         elif choice == "9":
+            show_owner_distribution(session)
+        elif choice == "10":
             print("Exiting program.")
             break
         else:
-            print("Invalid choice. Please choose a number from 1 to 9.")
+            print("Invalid choice. Please choose a number from 1 to 10.")
 
     cluster.shutdown()
 
