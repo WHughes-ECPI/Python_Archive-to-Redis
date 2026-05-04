@@ -96,7 +96,7 @@ This project demonstrates how to use Redis with Python to store and manage real-
 >>>>>>> Stashed changes
 
 ```
-WEEK #2
+# WEEK #2
  - MongoDB GitHub Commit CRUD Application
 Overview
 
@@ -107,7 +107,7 @@ The application allows users to interact with the database through a menu-driven
 Using the Commits.json from the GitHubArchive_Dataset imported to a MongoDB called GitHubArchive_Dataset in a collection called events.
 
 
-WEEK #3
+# WEEK #3
  - Cassandra CRUD GitHubArchive Application
 Overview:
 This project is a Python application that connectos to a locally hosted Apache Cassandra database. The application imports repository watch-count data from the `Sample-Repo` JSON file located inside the local `GitHubArchive-Dataset` folder.
@@ -123,9 +123,9 @@ The program will import the Sample-Repo.json file into the Cassandra database.
 This data is formatted as repo-name and watch counts. 
 
 ---
-WEEK #4
+# WEEK #4
 - Neo4j GitHub Archive Repository Graph Project
-# Overview
+ Overview
 
 This project is a Python application that connects to a local Neo4j graph database and imports a JSON file from the GitHubArchive-Dataset.
 
