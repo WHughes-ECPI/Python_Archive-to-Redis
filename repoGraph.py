@@ -70,6 +70,9 @@ if not os.path.exists(DATA_FILE):
 
 # Read the JSON file line by line.
 # The Sample_Repos.json file stores each repository as a JSON object on its own line.
+recordCount = 0
+MAX_RECORDS = 500 #Limiter to allow program to run without long load times
+
 with open(DATA_FILE, "r", encoding="utf-8") as file:
     for line in file:
         line = line.strip()
@@ -102,6 +105,18 @@ with open(DATA_FILE, "r", encoding="utf-8") as file:
         # Add data to relationship lists
         ownerRepositoryList.append([ownerName, repoName])
         repositoryBandList.append([repoName, bandName])
+
+        recordCount += 1
+
+        # Show prograss so the program does not look frozen
+        if recordCount % 100 == 0:
+            print(str(recordCount) + " records imported...")
+
+        # Stop after 500 records so Neo4j does not slow down
+        if recordCount >= MAX_RECORDS:
+            break
+
+    print("Finished importing " + str(recordCount) + " records.")
 
 
 # Remove duplicate owners and popularity bands
