@@ -121,3 +121,20 @@ The GitHubArchive-Dataset must be located in the same folder as the program.
 The program will import the Sample-Repo.json file into the Cassandra database.
 
 This data is formatted as repo-name and watch counts. 
+
+---
+WEEK #4
+- Neo4j GitHub Archive Repository Graph Project
+# Overview
+
+This project is a Python application that connects to a local Neo4j graph database and imports a JSON file from the GitHubArchive-Dataset.
+
+The program uses a simple text based menu system to allow the user to perform CRUD operations on teh data within the database.
+
+The program also has preset features to show top watched repositories, count repositories by owner, show repositories by popularity, and find repositories with matching watch counts.
+
+The program uses:
+
+GitHubArchive-Dataset/Sample_Repos.json
+
+The GitHubArchive-Dataset folder must be housed in the same folder as the repoGraph.py file.
