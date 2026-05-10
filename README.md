@@ -138,3 +138,16 @@ The program uses:
 GitHubArchive-Dataset/Sample_Repos.json
 
 The GitHubArchive-Dataset folder must be housed in the same folder as the repoGraph.py file.
+
+---
+# WEEK #5
+- SQLite Sample Repositories Final Project
+Overview:
+
+This Python program integrates with SQLite to store and retrieve repository data from a JSON formatted file.
+
+The dataset contains repository names and watch count. Each repository name is formatted as 'Owner/Repository' such as: FreeCodeCamp/FreeCodeCamp
+
+The program uses:
+
+GitHubArchive-Dataset/Sample_Repos.json
